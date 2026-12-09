@@ -8,7 +8,7 @@ One agent fixes it. Every agent remembers it.
 > Three agents — Raka (triage), Sinta (resolver), Bima (first-day new hire) — share
 > **one Meko datapack**. No agent keeps a private copy of what another agent learned.
 
-🎥 **Demo video:** _(link added after upload — see [`SUBMISSION.md`](SUBMISSION.md))_
+🎥 **Demo video:** [fixonce-demo.mp4 (78 s, in this repo)](video/fixonce-demo.mp4) — YouTube link to be added after upload (see [`SUBMISSION.md`](SUBMISSION.md)).
 
 ## The problem
 

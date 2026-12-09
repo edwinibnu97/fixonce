@@ -36,21 +36,34 @@ class GeminiProvider:
             raise RuntimeError("No Gemini API key found")
         self.client = genai.Client(api_key=key)
         self.model = os.environ.get("GEMINI_MODEL", model)
+        self._scripted = ScriptedProvider()
 
     async def generate(self, system: str, user: str) -> dict:
-        """Returns {text, prompt_tokens, completion_tokens, total_tokens}."""
-        resp = self.client.models.generate_content(
-            model=self.model,
-            contents=[{"role": "user", "parts": [{"text": system + "\n\n" + user}]}],
-            config={"temperature": 0.2, "max_output_tokens": 1200},
-        )
-        u = resp.usage_metadata
-        return {
-            "text": (resp.text or "").strip(),
-            "prompt_tokens": getattr(u, "prompt_token_count", 0) or 0,
-            "completion_tokens": getattr(u, "candidates_token_count", 0) or 0,
-            "total_tokens": getattr(u, "total_token_count", 0) or 0,
-        }
+        """Returns {text, prompt_tokens, completion_tokens, total_tokens}.
+
+        If the Gemini call fails (bad key, rate limit, network), fall back to
+        the scripted provider for that call so a live demo never dies on stage.
+        The fallback is visible in the result and in the server log.
+        """
+        try:
+            resp = self.client.models.generate_content(
+                model=self.model,
+                contents=[{"role": "user", "parts": [{"text": system + "\n\n" + user}]}],
+                config={"temperature": 0.2, "max_output_tokens": 1200},
+            )
+            u = resp.usage_metadata
+            return {
+                "text": (resp.text or "").strip(),
+                "prompt_tokens": getattr(u, "prompt_token_count", 0) or 0,
+                "completion_tokens": getattr(u, "candidates_token_count", 0) or 0,
+                "total_tokens": getattr(u, "total_token_count", 0) or 0,
+            }
+        except Exception as e:
+            print(f"[llm] Gemini call failed ({type(e).__name__}: {e}); "
+                  "using scripted fallback for this call.", flush=True)
+            out = await self._scripted.generate(system, user)
+            out["fallback"] = "scripted"
+            return out
 
     def count_tokens(self, text: str) -> int:
         r = self.client.models.count_tokens(model=self.model, contents=text)

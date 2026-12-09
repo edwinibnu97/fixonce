@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+fixonce/fixonce.db
+fixonce/datapack.json
+meko-install.sh
+/tmp/

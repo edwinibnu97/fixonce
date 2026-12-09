@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FixOnce — Never Solve It Twice (Meko shared memory)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0b0f14; color: #e6edf3; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; }
+  header { display: flex; align-items: center; gap: 14px; padding: 14px 20px; background: #11161d; border-bottom: 1px solid #21262d; }
+  header h1 { font-size: 19px; letter-spacing: .3px; white-space: nowrap; }
+  header h1 span { color: #3fb950; }
+  header .sub { color: #8b949e; font-size: 12.5px; }
+  .badge { padding: 3px 9px; border-radius: 20px; font-size: 12px; font-weight: 600; background: #1f6feb33; color: #79b8ff; border: 1px solid #1f6feb66; }
+  .badge.green { background: #3fb95022; color: #3fb950; border-color: #3fb95055; }
+  .badge.amber { background: #d2992222; color: #d29922; border-color: #d2992255; }
+  .spacer { flex: 1; }
+  button { white-space: nowrap; background: #238636; color: #fff; border: none; border-radius: 8px; padding: 9px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  button:disabled { background: #30363d; color: #8b949e; cursor: default; }
+  button.ghost { background: transparent; border: 1px solid #30363d; color: #e6edf3; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 14px 20px 4px; }
+  .kpi { background: #11161d; border: 1px solid #21262d; border-radius: 10px; padding: 12px 14px; }
+  .kpi .label { color: #8b949e; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
+  .kpi .value { font-size: 26px; font-weight: 700; margin-top: 4px; }
+  .kpi .value.green { color: #3fb950; }
+  .kpi .note { color: #8b949e; font-size: 12px; margin-top: 2px; }
+  main { display: grid; grid-template-columns: 340px 1fr 340px; gap: 12px; padding: 12px 20px 20px; }
+  .col h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: #8b949e; margin-bottom: 8px; }
+  .card { background: #11161d; border: 1px solid #21262d; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+  .ticket .head { display: flex; justify-content: space-between; align-items: center; }
+  .ticket .tid { font-weight: 700; }
+  .ticket .subj { font-weight: 600; margin: 6px 0 4px; }
+  .ticket .body { color: #8b949e; font-size: 13px; line-height: 1.45; }
+  .ticket .meta { color: #8b949e; font-size: 12px; margin-top: 8px; }
+  .pill { padding: 2px 8px; border-radius: 12px; font-size: 11.5px; font-weight: 700; }
+  .pill.open { background: #d2992222; color: #d29922; }
+  .pill.resolved { background: #3fb95022; color: #3fb950; }
+  .pill.running { background: #1f6feb33; color: #79b8ff; }
+  .tokbar { height: 8px; background: #21262d; border-radius: 4px; margin-top: 8px; overflow: hidden; display: flex; }
+  .tokbar .used { background: #3fb950; }
+  .tokbar .waste { background: #f85149; opacity: .55; }
+  .tokline { font-size: 12px; color: #8b949e; margin-top: 5px; }
+  .tokline b { color: #3fb950; }
+  #feed { max-height: 560px; overflow-y: auto; }
+  .ev { padding: 8px 10px; border-left: 3px solid #30363d; margin-bottom: 6px; background: #0d1117; border-radius: 0 8px 8px 0; }
+  .ev .who { font-weight: 700; font-size: 12.5px; }
+  .ev .txt { font-size: 13px; line-height: 1.45; margin-top: 2px; }
+  .ev .ts { color: #6e7681; font-size: 11px; }
+  .ev.Raka { border-color: #79b8ff; } .ev.Raka .who { color: #79b8ff; }
+  .ev.Sinta { border-color: #d2a8ff; } .ev.Sinta .who { color: #d2a8ff; }
+  .ev.Bima { border-color: #ffa657; } .ev.Bima .who { color: #ffa657; }
+  .ev.DEMO { border-color: #3fb950; background: #3fb95011; } .ev.DEMO .who { color: #3fb950; }
+  .mem { font-size: 12.5px; line-height: 1.45; padding: 8px 10px; background: #0d1117; border-radius: 8px; margin-bottom: 6px; border: 1px solid #21262d; }
+  .mem .tag { font-size: 11px; font-weight: 700; }
+  .mem .tag.shared { color: #3fb950; } .mem .tag.private { color: #d29922; }
+  .mem .src { color: #6e7681; font-size: 11px; margin-top: 3px; }
+  .metric-row { display: flex; justify-content: space-between; font-size: 13px; padding: 5px 0; border-bottom: 1px solid #1c2128; }
+  .metric-row b { font-weight: 700; }
+  footer { padding: 0 20px 18px; color: #6e7681; font-size: 12px; }
+  .kbdoc { font-size: 12.5px; padding: 4px 0; color: #c9d1d9; }
+  .kbdoc::before { content: "▸ "; color: #3fb950; }
+</style>
+</head>
+<body>
+<header>
+  <h1>FixOnce <span>— Never Solve It Twice</span></h1>
+  <div class="sub">Multi-agent support desk · shared memory by <b>Meko</b> · Theme 02 Agentic Support</div>
+  <div class="spacer"></div>
+  <span class="badge" id="providerBadge">LLM: …</span>
+  <span class="badge green" id="dpBadge">datapack: fixonce-support</span>
+  <button id="runBtn" onclick="runDemo()">▶ Run demo</button>
+  <button class="ghost" onclick="resetAll()">Reset</button>
+</header>
+
+<div class="kpis">
+  <div class="kpi"><div class="label">Tickets resolved</div><div class="value" id="kResolved">0 / 3</div><div class="note">3 tickets in the demo scenario</div></div>
+  <div class="kpi"><div class="label">Context tokens saved</div><div class="value green" id="kSaved">—</div><div class="note" id="kSavedNote">Meko slice vs stuffing the whole KB</div></div>
+  <div class="kpi"><div class="label">Meko context efficiency</div><div class="value green" id="kEff">—</div><div class="note" id="kEffNote">from datapack_metrics</div></div>
+  <div class="kpi"><div class="label">Shared memories</div><div class="value" id="kMem">—</div><div class="note" id="kMemNote">promoted to collective knowledge</div></div>
+</div>
+
+<main>
+  <div class="col">
+    <h2>🎫 Ticket queue — NusaPay support</h2>
+    <div id="tickets"></div>
+    <h2>📚 Knowledge base (in Meko)</h2>
+    <div class="card" id="kbList"></div>
+  </div>
+  <div class="col">
+    <h2>🤖 Live agent activity — every Meko call is visible</h2>
+    <div id="feed"></div>
+  </div>
+  <div class="col">
+    <h2>🧠 Meko datapack — one shared memory</h2>
+    <div class="card"><h2 style="margin-bottom:6px">Shared knowledge (promoted)</h2><div id="promoted"></div></div>
+    <div class="card"><h2 style="margin-bottom:6px">Private memories</h2><div id="private"></div></div>
+    <div class="card"><h2 style="margin-bottom:6px">Datapack metrics</h2><div id="metrics"></div></div>
+  </div>
+</main>
+<footer>FixOnce · ContextCon (HackerEarth × YugabyteDB) · Every agent reads and writes the same Meko datapack over one MCP endpoint — conversations, memory, knowledge, artifacts and decision traces. No agent keeps a private copy of what another agent learned.</footer>
+
+<script>
+const KB_DOCS = ["qris-settlement-runbook.md","refund-policy.md","product-manual.md","merchant-onboarding.md","webhook-callbacks.md"];
+let lastEventCount = 0;
+
+async function runDemo() {
+  const r = await fetch("/api/demo/run", {method: "POST"});
+  if (!r.ok) { alert("Demo failed to start: " + (await r.json()).error); }
+}
+async function resetAll() {
+  await fetch("/api/reset", {method: "POST"});
+  document.getElementById("feed").innerHTML = "";
+  lastEventCount = 0; refresh();
+}
+function esc(s){ return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+function fmtTime(ts){ const d = new Date(ts*1000); return d.toTimeString().slice(0,8); }
+
+async function refresh() {
+  const s = await (await fetch("/api/state")).json();
+  document.getElementById("providerBadge").textContent = "LLM: " + s.provider + (s.provider === "scripted" ? " (demo mode)" : "");
+  document.getElementById("runBtn").disabled = s.demo_running;
+  document.getElementById("runBtn").textContent = s.demo_running ? "⏳ Demo running…" : "▶ Run demo";
+  document.getElementById("kResolved").textContent = s.totals.resolved + " / " + s.tickets.length;
+  document.getElementById("kSaved").textContent = s.totals.baseline ? s.totals.saved_pct + "%" : "—";
+  document.getElementById("kSavedNote").textContent = s.totals.baseline
+    ? s.totals.used.toLocaleString() + " tokens sent vs " + s.totals.baseline.toLocaleString() + " stuffing the KB" : "Meko slice vs stuffing the whole KB";
+  const m = s.meko.metrics;
+  if (m) {
+    document.getElementById("kEff").textContent = (m.context_efficiency && m.context_efficiency.saved_pct != null) ? m.context_efficiency.saved_pct + "%" : "—";
+    document.getElementById("kEffNote").textContent = "tokens sent " + ((m.context_efficiency||{}).tokens_sent ?? "—") + " · saved " + ((m.context_efficiency||{}).tokens_saved ?? "—");
+    document.getElementById("kMem").textContent = (s.meko.promoted || []).length + " shared";
+    document.getElementById("kMemNote").textContent = "context size " + ((m.context_size||{}).tokens ?? "—").toLocaleString() + " tokens · relevance " + ((m.context_relevance||{}).relevant_pct ?? "—") + "% ≥ 0.5";
+    document.getElementById("metrics").innerHTML =
+      row("Context size", ((m.context_size||{}).tokens ?? "—").toLocaleString() + " tokens") +
+      row("Knowledge chunks", ((m.context_size||{}).knowledge||{}).count ?? "—") +
+      row("Memories", ((m.context_size||{}).memories||{}).count ?? "—") +
+      row("Conversations (traces)", m.searches != null ? (s.meko.conversations || "—") : "—") +
+      row("Tokens sent (searches)", ((m.context_efficiency||{}).tokens_sent ?? "—")) +
+      row("Tokens saved", ((m.context_efficiency||{}).tokens_saved ?? "—")) +
+      row("Searches logged", m.searches ?? "—");
+  }
+  // tickets
+  document.getElementById("tickets").innerHTML = s.tickets.map(t => {
+    const base = t.tokens_baseline || 0, used = t.tokens_meko || 0;
+    const saved = base ? Math.round(100*(1-used/base)) : 0;
+    const pctUsed = base ? Math.max(2, Math.round(100*used/base)) : 0;
+    return `<div class="card ticket"><div class="head"><span class="tid">${esc(t.id)}</span><span class="pill ${t.status}">${t.status}</span></div>
+      <div class="subj">${esc(t.subject)}</div><div class="body">${esc(t.body)}</div>
+      <div class="meta">${esc(t.customer)} · ${esc(t.channel)}${t.assignee ? " · handled by <b>"+esc(t.assignee)+"</b>" : ""}${t.category ? " · "+esc(t.category) : ""}</div>
+      ${base ? `<div class="tokbar"><div class="used" style="width:${pctUsed}%"></div><div class="waste" style="width:${100-pctUsed}%"></div></div>
+      <div class="tokline">Context sent: <b>${used.toLocaleString()} tokens</b> (Meko) vs ${base.toLocaleString()} stuffing the KB — <b>${saved}% saved</b></div>` : ""}
+      ${t.resolution ? `<div class="meta" style="color:#c9d1d9">✅ ${esc(t.resolution.slice(0,220))}${t.resolution.length>220?"…":""}</div>` : ""}
+    </div>`;
+  }).join("") || `<div class="card" style="color:#8b949e">No tickets yet — press <b>Run demo</b>.</div>`;
+  // feed (newest first)
+  const feed = document.getElementById("feed");
+  feed.innerHTML = s.events.map(e =>
+    `<div class="ev ${esc(e.agent)}"><span class="who">${esc(e.agent)}</span> <span class="ts">${fmtTime(e.ts)}</span><div class="txt">${esc(e.text)}</div></div>`
+  ).join("");
+  // memories
+  const prom = s.meko.promoted || [], priv = s.meko.memories || [];
+  document.getElementById("promoted").innerHTML = prom.length ? prom.map(memHtml("shared")).join("") : `<div style="color:#8b949e;font-size:12.5px">Nothing promoted yet.</div>`;
+  document.getElementById("private").innerHTML = priv.length ? priv.map(memHtml("private")).join("") : `<div style="color:#8b949e;font-size:12.5px">No private memories.</div>`;
+  // KB list (+ gap doc if ingested)
+  const ingested = s.events.some(e => e.kind === "meko:ingest");
+  document.getElementById("kbList").innerHTML = KB_DOCS.map(d => `<div class="kbdoc">${d}</div>`).join("")
+    + (ingested ? `<div class="kbdoc" style="color:#3fb950">refund-exceptions.md — <i>ingested live to close the gap</i></div>` : "");
+  function row(k, v){ return `<div class="metric-row"><span>${k}</span><b>${v}</b></div>`; }
+  function memHtml(tag){ return (mm) => { const txt = mm.data || mm.memory || ""; const ag = mm.agent_id || ""; return `<div class="mem"><span class="tag ${tag}">${tag === "shared" ? "★ SHARED" : "🔒 PRIVATE"}</span> ${esc(txt)}<div class="src">by ${esc(ag)} · ${esc((mm.created_at||"").slice(0,10))}</div></div>`; }; }
+}
+setInterval(refresh, 1500);
+refresh();
+</script>
+</body>
+</html>
